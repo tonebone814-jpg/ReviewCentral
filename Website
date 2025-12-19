@@ -1,0 +1,196 @@
+import { useState, useEffect } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Trash2, Pencil, Save, X, Tag } from "lucide-react";
+
+export default function ReviewJournal() {
+  const [reviews, setReviews] = useState([]);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("All");
+  const [sort, setSort] = useState("newest");
+  const [tagFilter, setTagFilter] = useState("All");
+
+  const emptyForm = {
+    title: "",
+    category: "Book",
+    rating: "",
+    content: "",
+    tags: "",
+  };
+
+  const [form, setForm] = useState(emptyForm);
+  const [editingId, setEditingId] = useState(null);
+
+  useEffect(() => {
+    const saved = localStorage.getItem("myReviews");
+    if (saved) setReviews(JSON.parse(saved));
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem("myReviews", JSON.stringify(reviews));
+  }, [reviews]);
+
+  const saveReview = () => {
+    if (!form.title || !form.content) return;
+
+    const normalized = {
+      ...form,
+      rating: form.rating === "" ? null : parseFloat(form.rating),
+      tags: form.tags
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean),
+    };
+
+    if (editingId) {
+      setReviews(
+        reviews.map((r) =>
+          r.id === editingId ? { ...normalized, id: r.id, date: r.date } : r
+        )
+      );
+      setEditingId(null);
+    } else {
+      setReviews([
+        { ...normalized, id: Date.now(), date: new Date().toISOString() },
+        ...reviews,
+      ]);
+    }
+
+    setForm(emptyForm);
+  };
+
+  const editReview = (review) => {
+    setForm({
+      ...review,
+      rating: review.rating ?? "",
+      tags: review.tags.join(", "),
+    });
+    setEditingId(review.id);
+  };
+
+  const deleteReview = (id) => {
+    setReviews(reviews.filter((r) => r.id !== id));
+  };
+
+  const allTags = Array.from(new Set(reviews.flatMap((r) => r.tags)));
+
+  const filtered = reviews
+    .filter((r) =>
+      (filter === "All" || r.category === filter) &&
+      (tagFilter === "All" || r.tags.includes(tagFilter)) &&
+      (r.title.toLowerCase().includes(search.toLowerCase()) ||
+        r.content.toLowerCase().includes(search.toLowerCase()))
+    )
+    .sort((a, b) => {
+      if (sort === "rating") return (b.rating || 0) - (a.rating || 0);
+      if (sort === "oldest") return new Date(a.date) - new Date(b.date);
+      return new Date(b.date) - new Date(a.date);
+    });
+
+  const stats = {
+    total: reviews.length,
+    avg:
+      reviews.filter((r) => r.rating !== null).reduce((a, b) => a + b.rating, 0) /
+        (reviews.filter((r) => r.rating !== null).length || 1),
+    byCategory: ["Book", "Movie", "Music", "Video Game"].map((c) => ({
+      category: c,
+      count: reviews.filter((r) => r.category === c).length,
+    })),
+  };
+
+  return (
+    <div className="p-6 max-w-5xl mx-auto space-y-8">
+      <h1 className="text-3xl font-bold">My Review Journal</h1>
+
+      {/* Stats */}
+      <Card className="rounded-2xl shadow">
+        <CardContent className="p-4 space-y-2">
+          <h2 className="text-xl font-semibold">Stats</h2>
+          <p>Total Reviews: {stats.total}</p>
+          <p>Average Rating: {stats.avg.toFixed(2)}/10</p>
+          <div className="flex gap-4 text-sm">
+            {stats.byCategory.map((c) => (
+              <span key={c.category}>{c.category}: {c.count}</span>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Controls */}
+      <div className="flex flex-wrap gap-3">
+        <Input placeholder="Search reviews..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        <select className="border rounded-md p-2" value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <option>All</option>
+          <option>Book</option>
+          <option>Movie</option>
+          <option>Music</option>
+          <option>Video Game</option>
+        </select>
+        <select className="border rounded-md p-2" value={tagFilter} onChange={(e) => setTagFilter(e.target.value)}>
+          <option>All</option>
+          {allTags.map((t) => (<option key={t}>{t}</option>))}
+        </select>
+        <select className="border rounded-md p-2" value={sort} onChange={(e) => setSort(e.target.value)}>
+          <option value="newest">Newest</option>
+          <option value="oldest">Oldest</option>
+          <option value="rating">Highest Rating</option>
+        </select>
+      </div>
+
+      {/* Form */}
+      <Card className="rounded-2xl shadow">
+        <CardContent className="space-y-3 p-4">
+          <Input placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          <select className="border rounded-md p-2" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+            <option>Book</option>
+            <option>Movie</option>
+            <option>Music</option>
+            <option>Video Game</option>
+          </select>
+          <Input type="number" min="0" max="10" step="0.1" placeholder="Rating (0–10)" value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })} />
+          <Input placeholder="Tags (comma separated)" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} />
+          <Textarea rows={5} placeholder="Write your review..." value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} />
+
+          <div className="flex gap-2">
+            <Button onClick={saveReview}>{editingId ? <Save className="w-4 h-4" /> : "Add Review"}</Button>
+            {editingId && (
+              <Button variant="outline" onClick={() => { setEditingId(null); setForm(emptyForm); }}>
+                <X className="w-4 h-4" />
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Reviews */}
+      <div className="space-y-4">
+        {filtered.map((r) => (
+          <Card key={r.id} className="rounded-2xl shadow">
+            <CardContent className="p-4 space-y-2">
+              <div className="flex justify-between items-start">
+                <div>
+                  <h2 className="text-xl font-semibold">{r.title}</h2>
+                  <p className="text-sm text-muted-foreground">
+                    {r.category} • {r.rating ?? "NR"}/10 • {new Date(r.date).toLocaleDateString()}
+                  </p>
+                  <div className="flex gap-2 mt-1 flex-wrap">
+                    {r.tags.map((t) => (
+                      <span key={t} className="text-xs border rounded px-2 py-0.5">#{t}</span>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex gap-1">
+                  <Button variant="ghost" size="icon" onClick={() => editReview(r)}><Pencil className="w-4 h-4" /></Button>
+                  <Button variant="ghost" size="icon" onClick={() => deleteReview(r.id)}><Trash2 className="w-4 h-4" /></Button>
+                </div>
+              </div>
+              <p className="whitespace-pre-wrap">{r.content}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
